@@ -1,0 +1,59 @@
+name: Build AUTISM Client
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Unzip project
+        run: |
+          z=$(find . -maxdepth 2 -name 'Autism-Client-main.zip' -not -path './.git/*' | head -1)
+          if [ -n "$z" ]; then
+            mkdir -p /tmp/proj
+            unzip -q "$z" -d /tmp/proj
+          fi
+
+      - name: Find project folder
+        run: |
+          f=$(find /tmp/proj . -name settings.gradle.kts -not -path '*/addon-templates/*' -not -path '*/.git/*' 2>/dev/null | head -1)
+          if [ -z "$f" ]; then
+            echo "::error::settings.gradle.kts tidak ditemukan."
+            exit 1
+          fi
+          dir=$(dirname "$f")
+          echo "PROJECT_DIR=$dir" >> "$GITHUB_ENV"
+          echo "Project: $dir"
+          ls -la "$dir"
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle 9.5.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.5.1'
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build -x test --stacktrace
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v6
+        with:
+          name: AUTISM-Client-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
